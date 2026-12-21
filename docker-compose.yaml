@@ -1,4 +1,4 @@
-version: '3.8'
+version: "3.8"
 
 services:
   postgres:
@@ -12,10 +12,14 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quiz_user -d quiz_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     networks:
       - laravel_network
 
-  # Optional: Add your Laravel app container
   app:
     build:
       context: .
@@ -25,8 +29,17 @@ services:
       - .:/var/www/html
     ports:
       - "8000:8000"
+    environment:
+      PORT: 8000
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: quiz_db
+      DB_USERNAME: quiz_user
+      DB_PASSWORD: Z9n26a6fYi4ZsIhNrYWvEKli7cBlji7hxRcI1hQe1VC1oiXbKH
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     networks:
       - laravel_network
 

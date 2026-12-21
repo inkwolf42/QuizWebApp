@@ -30,4 +30,8 @@ EXPOSE 8000
 RUN npm install && npm run build
 RUN chmod -R 775 storage bootstrap/cache
 
-CMD sh -c "php artisan optimize:clear && php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=$PORT"
+COPY docker-enterypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-enterypoint.sh
+ENTRYPOINT ["docker-enterypoint.sh"]
+CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+
