@@ -1,37 +1,45 @@
-FROM php:8.4-fpm
-
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
-    zip \
-    unzip \
-    libpq-dev \
-    nodejs \
-    npm
-
-# Install PostgreSQL PHP extensions
-RUN docker-php-ext-install pdo pdo_pgsql pgsql
-
-# Install Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+FROM php:8.4-fpm-alpine AS base
 
 WORKDIR /var/www/html
 
-RUN git config --global --add safe.directory /var/www/html
+RUN apk add --no-cache libpq libzip icu-libs \
+    && apk add --no-cache --virtual .build-deps postgresql-dev libzip-dev icu-dev \
+    && docker-php-ext-install pdo_pgsql zip intl opcache \
+    && apk del .build-deps
+
+FROM base AS build
+
+RUN apk add --no-cache nodejs npm
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 COPY composer.json composer.lock ./
-RUN composer install --no-scripts --no-autoloader
+RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader
+
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY . .
-RUN composer dump-autoload --optimize
 
-EXPOSE 8000
+RUN mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs bootstrap/cache
+RUN composer dump-autoload --optimize --no-dev
+RUN cp .env.example .env
+RUN php artisan key:generate
+RUN npm run build
+RUN rm -rf node_modules .env
 
-RUN npm install && npm run build
-RUN chmod -R 775 storage bootstrap/cache
 
-COPY docker-enterypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/docker-enterypoint.sh
+FROM build AS app
+
+COPY --from=build --chown=www-data:www-data /var/www/html ./
+COPY --chmod=755 docker-enterypoint.sh /usr/local/bin/
+
+USER www-data
+EXPOSE 9000
 ENTRYPOINT ["docker-enterypoint.sh"]
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+CMD ["php-fpm"]
 
+
+FROM nginx:alpine AS web
+
+COPY --from=build /var/www/html/public /var/www/html/public
+COPY nginx.conf /etc/nginx/conf.d/default.conf

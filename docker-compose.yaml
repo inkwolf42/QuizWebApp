@@ -8,8 +8,8 @@ services:
       POSTGRES_DB: quiz_db
       POSTGRES_USER: quiz_user
       POSTGRES_PASSWORD: Z9n26a6fYi4ZsIhNrYWvEKli7cBlji7hxRcI1hQe1VC1oiXbKH
-    ports:
-      - "5433:5432"
+    # ports:
+    #   - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,14 +23,10 @@ services:
   app:
     build:
       context: .
-      dockerfile: Dockerfile
+      target: app
     container_name: quiz_app
-    volumes:
-      - .:/var/www/html
-    ports:
-      - "8000:8000"
+    env_file: .env
     environment:
-      PORT: 8000
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
@@ -40,6 +36,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - laravel_network
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "80:80"
+    depends_on:
+      - app
     networks:
       - laravel_network
 
